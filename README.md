@@ -24,6 +24,28 @@ It means that to make it works for you, you will need to create an account in th
 
 Due to the OAuth authentication method, the nodes are NOT saving any login or password to eWeLink. Using the application id and application secret, the nodes are requesting tokens to eWeLink, that are those tokens that are stored in the nodes.
 
+### Token persistence across restarts
+
+When the access token is refreshed, the new tokens are also saved in a dedicated cache file `<userDir>/ewelink_auth_<nodeId>.json` (where `<userDir>` is the Node-RED user directory, usually `~/.node-red` or `/data` in Docker). Without this file, the refreshed tokens would be lost when Node-RED restarts and the node would fall back to expired tokens.
+
+This cache file is protected with the same level of security as Node-RED itself:
+
+- **Encrypted** with the Node-RED credential secret (`credentialSecret`), using the same scheme as `flows_cred.json` (AES-256-CTR). If Node-RED credential encryption is explicitly disabled, the cache file is written unencrypted, matching the behavior of `flows_cred.json` in that configuration.
+- **File permissions restricted to `0600`** (readable/writable only by the user running Node-RED).
+- Written **atomically** (temporary file + rename) to avoid a partially written file after a crash.
+
+Do not commit or share the `flows_cred.json`, `.config.runtime.json` or `ewelink_auth_*.json` files. It is also recommended to exclude them from backups accessible to third parties.
+
+#### Using an environment variable for the credential secret
+
+By default, Node-RED generates and stores the credential secret in `.config.runtime.json`, next to the flows. For an extra layer of protection (e.g. in Docker deployments), you can provide your own secret through an environment variable. In your `settings.js` file, set:
+
+```javascript
+credentialSecret: process.env.NODE_RED_CREDENTIAL_SECRET,
+```
+
+Then start Node-RED with the variable defined (e.g. `docker run -e NODE_RED_CREDENTIAL_SECRET=my-long-random-secret ...`). With this setup, the key used to encrypt `flows_cred.json` and the eWeLink token cache files is not stored on disk, so files alone are not enough to decrypt the tokens. Note that changing `credentialSecret` invalidates previously stored credentials, so you will need to re-authenticate the eWeLink nodes once after switching.
+
 ### Limitation
 
 Using this method of authentication and personal tokens, eWeLink is limiting the number of actions you can perform with their API. Those limitation are not related to the nodes and currently (in Dec 2023), we are limited to the following endpoint:

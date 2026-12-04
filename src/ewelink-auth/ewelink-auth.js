@@ -15,6 +15,15 @@ module.exports = function(RED) {
         this.appSecret = n.appSecret;
         this.redirectUrl = n.redirectUrl;
 
+        try {
+            const cachedTokens = ewelinkUtil.readTokenCache(RED, this.id);
+            if (cachedTokens) {
+                this.credentials = Object.assign({}, this.credentials, cachedTokens);
+            }
+        } catch (err) {
+            this.error('Failed to load the eWeLink token cache: ' + err.message);
+        }
+
         this.getClient = function () {
             return ewelinkUtil.genericGetClient(this.credentials);
         }

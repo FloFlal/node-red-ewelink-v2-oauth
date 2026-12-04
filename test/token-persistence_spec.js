@@ -2,10 +2,27 @@ const helper = require("node-red-node-test-helper");
 const authNode = require("../src/ewelink-auth/ewelink-auth.js");
 const util = require("../src/ewelink-util/ewelink-util.js");
 const sinon = require('sinon');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const CREDENTIAL_SECRET = 'test-credential-secret';
 
 describe('eWeLink token persistence tests', () => {
+    let userDir;
+
+    beforeEach(() => {
+        userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ewelink-test-'));
+        helper.settings({ userDir: userDir, credentialSecret: CREDENTIAL_SECRET });
+    });
+
     afterEach(() => {
         helper.unload();
+        fs.rmSync(userDir, { recursive: true, force: true });
+    });
+
+    after(() => {
+        helper.settings({ userDir: undefined, credentialSecret: undefined });
     });
 
     it('Should still use the refreshed tokens after a restart of Node-RED', done => {
@@ -58,6 +75,10 @@ describe('eWeLink token persistence tests', () => {
                 addCredentials: function (id, credentials) {
                     return;
                 }
+            },
+            settings: {
+                userDir: userDir,
+                get: key => (key === 'credentialSecret' ? CREDENTIAL_SECRET : undefined)
             }
         }
 
@@ -65,6 +86,22 @@ describe('eWeLink token persistence tests', () => {
             const n1 = helper.getNode('n1');
 
             util.handleEwelinkResponse(RED, n1, {payload: 'test'}, () => {}, () => {
+                const cachePath = path.join(userDir, 'ewelink_auth_n1.json');
+                const cachedContent = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+
+                try {
+                    if (!cachedContent.$) throw new Error('Expected the token cache to be encrypted, got: ' + JSON.stringify(cachedContent));
+                    const actualMode = fs.statSync(cachePath).mode & 0o777;
+                    if (actualMode !== 0o600) throw new Error('Expected the token cache file to be readable only by the owner, got mode: ' + actualMode.toString(8));
+                    if (JSON.stringify(cachedContent).includes('newAt')) throw new Error('Expected the token cache not to contain the tokens in clear text');
+                } catch (err) {
+                    userStub.restore();
+                    clientStub.restore();
+                    utilStub.restore();
+                    done(err);
+                    return;
+                }
+
                 helper.unload().then(() => {
                     helper.load(authNode, flow, initialCredentials, () => {
                         const restartedNode = helper.getNode('n1');
