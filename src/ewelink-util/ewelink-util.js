@@ -1,4 +1,6 @@
- 
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 
 module.exports = {
     wsClient: null,
@@ -42,6 +44,17 @@ module.exports = {
 
                         RED.nodes.addCredentials(nodeAuth.id, nodeAuth.credentials);
 
+                        try {
+                            this.writeTokenCache(RED, nodeAuth.id, {
+                                at: nodeAuth.credentials.at,
+                                rt: nodeAuth.credentials.rt,
+                                atExpiredTime: nodeAuth.credentials.atExpiredTime,
+                                rtExpiredTime: nodeAuth.credentials.rtExpiredTime
+                            });
+                        } catch (err) {
+                            console.log('ewelink: failed to persist the refreshed tokens: ' + err);
+                        }
+
                         client.at = nodeAuth.credentials.at;
                         client.rt = nodeAuth.credentials.rt;
                         client.atExpiredTime = nodeAuth.credentials.atExpiredTime;
@@ -65,6 +78,102 @@ module.exports = {
             }});
         }
 	},
+
+    getTokenCacheFilePath(RED, nodeId) {
+        const userDir = RED.settings && RED.settings.userDir;
+        if (!userDir) {
+            return null;
+        }
+        return path.join(userDir, 'ewelink_auth_' + nodeId + '.json');
+    },
+
+    resolveCredentialSecret(RED) {
+        if (!RED.settings) {
+            return undefined;
+        }
+        const readers = [];
+        if (typeof RED.settings.get === 'function') {
+            readers.push(() => RED.settings.get('credentialSecret'));
+            readers.push(() => RED.settings.get('_credentialSecret'));
+        }
+        readers.push(() => RED.settings.credentialSecret);
+        readers.push(() => RED.settings._credentialSecret);
+        for (const read of readers) {
+            try {
+                const value = read();
+                if (value === false) {
+                    return false;
+                }
+                if (value) {
+                    return value;
+                }
+            } catch (err) {
+                // this source is not available in the current runtime context
+            }
+        }
+        return undefined;
+    },
+
+    encryptTokenCache(RED, tokens) {
+        const secret = this.resolveCredentialSecret(RED);
+        if (secret === false) {
+            return tokens;
+        }
+        if (!secret) {
+            return null;
+        }
+        const key = crypto.createHash('sha256').update(String(secret)).digest();
+        const iv = crypto.randomBytes(16);
+        const cipher = crypto.createCipheriv('aes-256-ctr', key, iv);
+        return {
+            '$': iv.toString('hex') + cipher.update(JSON.stringify(tokens), 'utf8', 'base64') + cipher.final('base64')
+        };
+    },
+
+    decryptTokenCache(RED, content) {
+        if (!content || !content.$) {
+            return content;
+        }
+        const secret = this.resolveCredentialSecret(RED);
+        if (!secret) {
+            throw new Error('unable to resolve the Node-RED credential secret to decrypt the token cache');
+        }
+        const key = crypto.createHash('sha256').update(String(secret)).digest();
+        const iv = Buffer.from(content.$.substring(0, 32), 'hex');
+        const decipher = crypto.createDecipheriv('aes-256-ctr', key, iv);
+        const decrypted = decipher.update(content.$.substring(32), 'base64', 'utf8') + decipher.final('utf8');
+        return JSON.parse(decrypted);
+    },
+
+    readTokenCache(RED, nodeId) {
+        const cachePath = this.getTokenCacheFilePath(RED, nodeId);
+        if (!cachePath || !fs.existsSync(cachePath)) {
+            return null;
+        }
+        const content = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+        const tokens = this.decryptTokenCache(RED, content);
+        if (!tokens || (!tokens.at && !tokens.rt)) {
+            return null;
+        }
+        return tokens;
+    },
+
+    writeTokenCache(RED, nodeId, tokens) {
+        const cachePath = this.getTokenCacheFilePath(RED, nodeId);
+        if (!cachePath) {
+            console.log('ewelink: unable to resolve the user directory, refreshed tokens will not be persisted');
+            return;
+        }
+        const payload = this.encryptTokenCache(RED, tokens);
+        if (payload === null) {
+            console.log('ewelink: unable to resolve the Node-RED credential secret, refreshed tokens will not be persisted');
+            return;
+        }
+        const tmpPath = cachePath + '.tmp';
+        fs.writeFileSync(tmpPath, JSON.stringify(payload), { mode: 0o600 });
+        fs.chmodSync(tmpPath, 0o600);
+        fs.renameSync(tmpPath, cachePath);
+    },
 
     getWssClient(credentials) {
         console.log('Get WS client');
