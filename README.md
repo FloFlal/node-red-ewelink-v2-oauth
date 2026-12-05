@@ -31,7 +31,7 @@ When the access token is refreshed, the new tokens are also saved in a dedicated
 This cache file is protected with the same level of security as Node-RED itself:
 
 - **Encrypted** with the Node-RED credential secret (`credentialSecret`), using the same scheme as `flows_cred.json` (AES-256-CTR). If Node-RED credential encryption is explicitly disabled, the cache file is written unencrypted, matching the behavior of `flows_cred.json` in that configuration.
-- **File permissions restricted to `0600`** (readable/writable only by the user running Node-RED).
+- **File permissions restricted to `0600`** (readable/writable only by the user running Node-RED). This applies to Linux/macOS; on Windows, file access is governed by NTFS ACLs of the user profile, which already restrict the file to the user running Node-RED.
 - Written **atomically** (temporary file + rename) to avoid a partially written file after a crash.
 
 Do not commit or share the `flows_cred.json`, `.config.runtime.json` or `ewelink_auth_*.json` files. It is also recommended to exclude them from backups accessible to third parties.

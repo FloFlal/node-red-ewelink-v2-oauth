@@ -91,8 +91,10 @@ describe('eWeLink token persistence tests', () => {
 
                 try {
                     if (!cachedContent.$) throw new Error('Expected the token cache to be encrypted, got: ' + JSON.stringify(cachedContent));
-                    const actualMode = fs.statSync(cachePath).mode & 0o777;
-                    if (actualMode !== 0o600) throw new Error('Expected the token cache file to be readable only by the owner, got mode: ' + actualMode.toString(8));
+                    if (process.platform !== 'win32') {
+                        const actualMode = fs.statSync(cachePath).mode & 0o777;
+                        if (actualMode !== 0o600) throw new Error('Expected the token cache file to be readable only by the owner, got mode: ' + actualMode.toString(8));
+                    }
                     if (JSON.stringify(cachedContent).includes('newAt')) throw new Error('Expected the token cache not to contain the tokens in clear text');
                 } catch (err) {
                     userStub.restore();
