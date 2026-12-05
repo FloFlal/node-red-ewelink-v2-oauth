@@ -31,10 +31,24 @@ When the access token is refreshed, the new tokens are also saved in a dedicated
 This cache file is protected with the same level of security as Node-RED itself:
 
 - **Encrypted** with the Node-RED credential secret (`credentialSecret`), using the same scheme as `flows_cred.json` (AES-256-CTR). If Node-RED credential encryption is explicitly disabled, the cache file is written unencrypted, matching the behavior of `flows_cred.json` in that configuration.
-- **File permissions restricted to `0600`** (readable/writable only by the user running Node-RED). This applies to Linux/macOS; on Windows, file access is governed by NTFS ACLs of the user profile, which already restrict the file to the user running Node-RED.
+- **File permissions restricted to `0600`** (readable/writable only by the user running Node-RED) on Linux and macOS. See the [Windows security limitation](#windows-security-limitation) below for Windows specifics.
 - Written **atomically** (temporary file + rename) to avoid a partially written file after a crash.
 
 Do not commit or share the `flows_cred.json`, `.config.runtime.json` or `ewelink_auth_*.json` files. It is also recommended to exclude them from backups accessible to third parties.
+
+#### Windows security limitation
+
+On Linux and macOS, the token cache file (like `flows_cred.json`) is protected by the `0600` file permission, so only the user running Node-RED can read it. Windows does not have POSIX file permissions: Node-RED cannot restrict the file to `0600`, and the `chmod` call only affects the read-only flag. The file appears with an emulated `0666` mode, and its effective protection relies entirely on the NTFS ACLs inherited from the directory it lives in.
+
+In practice this means that on Windows, any local user or process that can read the Node-RED data directory (for example a shared folder, a network drive, or a directory with permissive ACLs) can also read `flows_cred.json`, `.config.runtime.json` and the eWeLink token cache files, and can decrypt the tokens with the credential secret stored next to them.
+
+To limit this exposure on Windows:
+
+- keep the Node-RED user directory inside the profile of the user running Node-RED (its ACLs already restrict access to that user),
+- do not host the Node-RED data directory on a shared or network drive,
+- for strict `0600` enforcement, run Node-RED in Docker or on a Linux host, where the POSIX permissions apply.
+
+The same limitation applies to the native Node-RED credential storage itself (`flows_cred.json`), so the eWeLink nodes are never less protected than your other Node-RED credentials.
 
 #### Using an environment variable for the credential secret
 
