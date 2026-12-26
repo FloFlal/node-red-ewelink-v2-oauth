@@ -3,6 +3,7 @@ const authNode = require("../src/ewelink-auth/ewelink-auth.js");
 const util = require("../src/ewelink-util/ewelink-util.js");
 const sinon = require('sinon');
 const express = require('express');
+const ewelinkApi = require('ewelink-api-next').default;
 
 const app = express();
 
@@ -222,6 +223,23 @@ describe('eWeLink util tests', () => {
 				return Promise.resolve({error: 0, data: 'test'})
 			});
 		});
+	});
+
+	it('Should fall back to the console when the api logger cannot be created', () => {
+		const loggerStub = sinon.stub(ewelinkApi, 'createLogger').throws(new Error("EACCES: permission denied, mkdir 'logs'"));
+
+		try {
+			const client = util.getBasicClient({
+				displayName: 'displayName',
+				appId: 'appId',
+				appSecret: 'appSecret',
+				region: 'eu'
+			});
+
+			if (!client || !client.appId) throw new Error("Expected a client to be created even if the logger cannot be created");
+		} finally {
+			loggerStub.restore();
+		}
 	});
 
 });
