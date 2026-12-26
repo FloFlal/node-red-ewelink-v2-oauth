@@ -193,11 +193,18 @@ module.exports = {
     getBasicClient(credentials) {
         const ewelinkApi = require('ewelink-api-next').default;
 
+        let logObj = console;
+        try {
+            logObj = ewelinkApi.createLogger(credentials.region);
+        } catch (err) {
+            console.log('ewelink: unable to create the eWeLink api logger, falling back to the console: ' + err.message);
+        }
+
         return new ewelinkApi.WebAPI({
             appId: credentials.appId,
             appSecret: credentials.appSecret,
             region: credentials.region,
-            logObj: ewelinkApi.createLogger(credentials.region)
+            logObj: logObj
         });
     },
 

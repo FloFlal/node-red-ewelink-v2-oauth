@@ -2,6 +2,8 @@
 All notable changes to this project will be documented in this file.
 
 ## v0.3.0 (unreleased)
+### Bug fix
+- [Issue 46](https://github.com/FloFlal/node-red-ewelink-v2-oauth/issues/46) - **Node-RED running on Venus OS (for Victron) breaks because of logging**: the api logger creation (`log4js` file appender) now falls back to the console when the log directory cannot be created instead of crashing the node.
 
 ## v0.2.0 (2026-12-05)
 ### Bug fix
